@@ -1,0 +1,34 @@
+name: Build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev libelf-dev dwarves lz4 xz-utils zstd python3
+          mkdir -p $HOME/clang
+          curl -L https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r530567.tar.gz | tar -xz -C $HOME/clang
+          echo "$HOME/clang/bin" >> $GITHUB_PATH
+      - name: Config
+        run: |
+          export ARCH=arm64 LLVM=1 LLVM_IAS=1
+          make O=out vendor/a52sxq_kor_single_defconfig
+          ./scripts/config --file out/.config -e MAC80211 -e CFG80211_WEXT -e ATH9K_HTC -e ATH9K_COMMON -e ATH9K_HW -e ATH_COMMON -e MT76_CORE -e MT76_USB -e MT76x0U -e MT76x2U -e MT7615_COMMON -e MT7663U -e RTL8XXXU -e RTW88 -e RTW88_USB -e RTW88_8822BU -e RTW88_8822CU -e USB_RTL8152 -e FW_LOADER
+          make O=out olddefconfig
+          grep -E 'ATH9K_HTC|MT76x2U|MAC80211=' out/.config
+      - name: Build
+        run: |
+          export ARCH=arm64 LLVM=1 LLVM_IAS=1
+          make O=out -j$(nproc) Image.gz dtbs
+          ls -lh out/arch/arm64/boot/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel
+          path: |
+            out/arch/arm64/boot/Image.gz
+            out/.config
